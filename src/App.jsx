@@ -46,7 +46,7 @@ export default function App() {
     select: (data) => data.connections,
   });
 
-  const { socket, connected } = useSocket(session?.id);
+  const { socket, connected, connectError: socketConnectError } = useSocket(session?.id);
 
   const applyConnections = useCallback((incoming) => {
     setConnections((prev) => mergeConnections(prev, incoming));
@@ -245,11 +245,23 @@ export default function App() {
   };
 
   const handleConnect = (targetCode, onSent) => {
-    if (!socket) return;
+    if (!socket?.connected) {
+      setConnectError(
+        socketConnectError ||
+          'Real-time not connected. Redeploy the client with VITE_API_URL and VITE_SOCKET_URL set to your Render URL (https).'
+      );
+      return;
+    }
     setConnectError('');
     setConnectLoading(true);
 
+    const timeout = setTimeout(() => {
+      setConnectLoading(false);
+      setConnectError('Request timed out — server may be waking up or socket URL is wrong.');
+    }, 15000);
+
     socket.emit('connect-request', { targetCode }, (res) => {
+      clearTimeout(timeout);
       setConnectLoading(false);
       if (!res?.ok) {
         setConnectError(res?.error || 'Failed to send request');
@@ -287,10 +299,13 @@ export default function App() {
   };
 
   const handleSendMessage = (messageText) => {
-    if (!socket || !activePeerId) return;
+    if (!socket?.connected || !activePeerId) return;
     setSending(true);
 
+    const timeout = setTimeout(() => setSending(false), 15000);
+
     socket.emit('send-message', { receiverId: activePeerId, messageText }, () => {
+      clearTimeout(timeout);
       setSending(false);
     });
   };
@@ -334,14 +349,21 @@ export default function App() {
       <div className="relative z-10 flex flex-col min-h-screen">
         <Header onClearSession={handleClearSession} clearing={clearSessionMutation.isPending} />
 
-        <div className="flex items-center gap-2 px-6 py-1">
-          <span
-            className={`w-2 h-2 rounded-full ${connected ? 'bg-emerald-400 shadow-emerald-400/50 shadow-sm' : 'bg-amber-400'}`}
-          />
-          <span className="text-xs text-white/40">
-            {connected ? 'Real-time connected' : 'Connecting…'}
-            {connections.length > 0 && ` · ${connections.length} chat${connections.length === 1 ? '' : 's'}`}
-          </span>
+        <div className="flex flex-col gap-0.5 px-6 py-1">
+          <div className="flex items-center gap-2">
+            <span
+              className={`w-2 h-2 rounded-full ${connected ? 'bg-emerald-400 shadow-emerald-400/50 shadow-sm' : 'bg-amber-400'}`}
+            />
+            <span className="text-xs text-white/40">
+              {connected ? 'Real-time connected' : 'Connecting…'}
+              {connections.length > 0 && ` · ${connections.length} chat${connections.length === 1 ? '' : 's'}`}
+            </span>
+          </div>
+          {!connected && socketConnectError && (
+            <p className="text-xs text-amber-400/90 pl-4" title={socketConnectError}>
+              Socket: {socketConnectError}
+            </p>
+          )}
         </div>
 
         <main
