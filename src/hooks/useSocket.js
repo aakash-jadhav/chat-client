@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
+import { getAuthToken } from '../api/client.js';
 
 // Same host as API unless overridden. Vite bakes these in at build time for production.
 const SOCKET_URL =
@@ -17,9 +18,11 @@ export function useSocket(enabled) {
       return undefined;
     }
 
+    const token = getAuthToken();
     const instance = io(SOCKET_URL, {
       withCredentials: true,
       transports: ['websocket', 'polling'],
+      auth: token ? { token } : undefined,
     });
 
     setSocket(instance);
